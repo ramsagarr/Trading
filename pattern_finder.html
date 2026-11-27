@@ -1,0 +1,706 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Price-action pattern finder</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#eef1f4; --surface:#ffffff; --ink:#16202c; --muted:#5d6b7a; --line:#d5dbe2;
+  --accent:#2a52be; --accent-ink:#ffffff; --up:#138a5e; --down:#c8372d; --hit:#e6edff; --warn:#8a5a00;
+  color-scheme: light;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#10151c; --surface:#171e27; --ink:#e6ebf1; --muted:#97a4b3; --line:#2b3542;
+    --accent:#7da2ff; --accent-ink:#0c1220; --up:#3fbf8a; --down:#ee6a5e; --hit:#1f2b45; --warn:#e0b34f;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#10151c; --surface:#171e27; --ink:#e6ebf1; --muted:#97a4b3; --line:#2b3542;
+  --accent:#7da2ff; --accent-ink:#0c1220; --up:#3fbf8a; --down:#ee6a5e; --hit:#1f2b45; --warn:#e0b34f;
+  color-scheme: dark;
+}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*,*::before,*::after{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.5 "IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1180px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:24px;font-weight:600;margin:0 0 4px;letter-spacing:-.01em}
+h2{font-size:16px;font-weight:600;margin:0 0 10px}
+.sub{color:var(--muted);margin:0 0 18px;max-width:70ch}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:14px}
+.drop{border:1.5px dashed var(--line);border-radius:10px;padding:26px 16px;text-align:center;cursor:pointer;transition:border-color .15s,background .15s}
+.drop.over{border-color:var(--accent);background:var(--hit)}
+.drop b{font-weight:600}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.row.top{align-items:center}
+label{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--muted)}
+input[type=text],input[type=number],select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px 8px;min-width:0;width:110px}
+select{width:auto;min-width:130px}
+input[type=range]{width:180px;accent-color:var(--accent)}
+button{font:inherit;font-weight:500;border-radius:6px;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:7px 14px;cursor:pointer}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+button:disabled{opacity:.5;cursor:default}
+.status{font-size:13px;color:var(--muted);margin-top:10px;min-height:20px}
+.status.err{color:var(--down)}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:14px;overflow-x:auto}
+.tab{border:none;border-radius:0;background:none;padding:9px 14px;color:var(--muted);border-bottom:2px solid transparent;white-space:nowrap}
+.tab[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent)}
+.pane[hidden]{display:none}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th,td{padding:6px 10px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{font-weight:500;color:var(--muted);cursor:pointer;user-select:none;position:relative}
+th[data-k]:hover{color:var(--ink)}
+th .arr{color:var(--accent)}
+tr.hit td{background:var(--hit)}
+.pos{color:var(--up)} .neg{color:var(--down)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.chip{font-size:12.5px;padding:2px 9px;border:1px solid var(--line);border-radius:99px;color:var(--muted)}
+.note{font-size:13px;color:var(--muted);max-width:90ch;margin:10px 0 0}
+canvas{width:100%;display:block;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+#cv{height:380px} #cv2{height:300px}
+#tip{font-size:12.5px;color:var(--muted);min-height:18px;margin:6px 0}
+.occ{max-height:190px;overflow:auto;border:1px solid var(--line);border-radius:8px;margin-top:10px}
+.occ div{padding:5px 10px;border-bottom:1px solid var(--line);cursor:pointer;font-size:13px;display:flex;justify-content:space-between;gap:10px}
+.occ div:hover{background:var(--hit)}
+.check{flex-direction:row;align-items:center;gap:6px;color:var(--ink)}
+@media (max-width:600px){#cv{height:300px} main{padding:14px 10px 40px}}
+
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+button.ghost{border-color:transparent;background:none;color:var(--muted);padding:6px 8px;font-size:13px}
+button.ghost:hover{color:var(--ink)}
+.drop.compact{padding:12px 16px}.drop.compact .hint{display:none}
+label small{font-size:12px;color:var(--muted);max-width:170px;line-height:1.3;font-weight:400}
+.btns{display:flex;gap:8px;align-self:center;flex-wrap:wrap}
+.empty{padding:34px 10px;text-align:center;color:var(--muted)}
+button.linkbtn{border:none;background:none;padding:0;color:var(--accent);text-decoration:underline;cursor:pointer;font-weight:500}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:14px}
+.tile{border:1px solid var(--line);border-radius:8px;padding:10px 14px}
+.tile b{display:block;font-size:22px;font-weight:600;line-height:1.2}
+.tile span{font-size:13px;color:var(--muted)}
+.badge{display:inline-block;font-size:12px;padding:1px 9px;border-radius:99px;border:1px solid var(--line);color:var(--muted)}
+.badge.ok{color:var(--up);border-color:currentColor}.badge.bad{color:var(--down);border-color:currentColor}.badge.warn{color:var(--warn);border-color:currentColor}
+#tbl tbody tr{cursor:pointer}
+#tbl tbody tr:hover td{background:var(--hit)}
+tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
+.detail{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.dgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.cap{font-size:13px;color:var(--muted);margin-bottom:4px}
+#cv3,#cv4{height:220px}
+#cv{cursor:crosshair;touch-action:pan-y}
+@media (max-width:760px){.dgrid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+<div class="top"><h1>Price-action pattern finder</h1><button id="theme" class="ghost" type="button">Dark mode</button></div>
+<p class="sub">Upload price data, see which candlestick and breakout patterns have historically led to gains or losses, and search history for chart shapes that look like any window you pick. Everything runs in your browser; files are never uploaded anywhere.</p>
+
+<section class="card">
+  <div class="drop" id="drop" tabindex="0"><b id="drop-t">Drop CSV files here</b> or click to choose<span class="hint"><br>One file per symbol, or one file with a symbol column. Needs date/time, open, high, low, close. Dates like 31-12-2024 are read as day-first.</span></div>
+  <input type="file" id="file" multiple accept=".csv,.tsv,.txt" hidden>
+  <div class="row" style="margin-top:14px">
+    <label>Hold periods (bars)<input type="text" id="p-h" value="1,3,5,10"><small>How long to stay in a trade. 1,3,5,10 tests four lengths.</small></label>
+    <label>Round-trip cost (bps)<input type="number" id="p-cost" value="5" min="0" step="1"><small>Brokerage, taxes, slippage per buy and sell. 100 bps = 1%.</small></label>
+    <label>Breakout lookback<input type="number" id="p-brk" value="20" min="5" max="250"><small>Bars to look back for a new high or low.</small></label>
+    <label>Train share (%)<input type="number" id="p-split" value="70" min="30" max="90"><small>Older part of history to learn from; the rest is the test.</small></label>
+    <div class="btns"><button class="primary" id="run" disabled>Analyze</button><button id="sample">Try sample data</button></div>
+  </div>
+  <div class="status" id="status">No data loaded.</div>
+  <div class="chips" id="loaded"></div>
+</section>
+
+<div class="tabs" role="tablist">
+  <button class="tab" role="tab" aria-selected="true" data-tab="stats">Pattern results</button>
+  <button class="tab" role="tab" aria-selected="false" data-tab="chart">Chart</button>
+  <button class="tab" role="tab" aria-selected="false" data-tab="sim">Similar shapes</button>
+</div>
+
+<section class="pane card" id="pane-stats">
+  <div class="empty" data-empty>Nothing to show yet. Drop a CSV above, or <button class="linkbtn" data-sample type="button">try the sample data</button>.</div>
+  <div class="body" hidden>
+    <div class="tiles" id="tiles"></div>
+    <div class="row top" style="margin-bottom:10px">
+      <label class="check"><input type="checkbox" id="f-n" checked> Only patterns with at least 30 trades</label>
+      <label class="check"><input type="checkbox" id="f-t"> Only |t| ≥ 2</label>
+    </div>
+    <div class="scroll"><table id="tbl"><thead></thead><tbody></tbody></table></div>
+    <p class="note">Click any row for its return distribution and equity curve. Returns are per trade in the pattern’s direction (bearish patterns are traded short), entered at the next bar’s open and exited at the close after the hold period, net of cost. Excess is the mean minus the average of all bars. t is excess divided by its standard error. The verdict is a rough guide: “Holds up” needs |t| ≥ 2 overall and the same direction in both train and test.</p>
+    <div id="detail" class="detail" hidden>
+      <h2 id="d-title"></h2>
+      <div class="dgrid">
+        <div><div class="cap">Return per trade (%)</div><canvas id="cv3"></canvas></div>
+        <div><div class="cap">Cumulative return in time order (%): grey is train, blue is test</div><canvas id="cv4"></canvas></div>
+      </div>
+      <p class="note" id="d-note"></p>
+    </div>
+  </div>
+</section>
+
+<section class="pane card" id="pane-chart" hidden>
+  <div class="empty" data-empty>Load data first. <button class="linkbtn" data-sample type="button">Try the sample data</button>.</div>
+  <div class="body" hidden>
+    <div class="row top" style="margin-bottom:10px">
+      <label>Symbol<select id="c-sym"></select></label>
+      <label>Show<select id="c-pat"></select></label>
+      <label>Bars shown<input type="range" id="c-view" min="30" max="400" value="140"></label>
+      <label>Position<input type="range" id="c-pos" min="0" max="0" value="0"></label>
+    </div>
+    <canvas id="cv"></canvas>
+    <div id="tip">Drag to pan, scroll to zoom. Green triangles mark bullish patterns, red mark bearish.</div>
+    <div class="occ" id="occ"></div>
+  </div>
+</section>
+
+<section class="pane card" id="pane-sim" hidden>
+  <div class="empty" data-empty>Load data first. <button class="linkbtn" data-sample type="button">Try the sample data</button>.</div>
+  <div class="body" hidden>
+    <div class="row top" style="margin-bottom:10px">
+      <label>Symbol<select id="s-sym"></select></label>
+      <label>Window (bars)<input type="number" id="s-w" value="30" min="8" max="200"></label>
+      <label>Matches<input type="number" id="s-k" value="20" min="5" max="100"></label>
+      <label>Window ends at<select id="s-end"><option value="last">Latest bar</option><option value="chart">Last bar on chart</option></select></label>
+      <button class="primary" id="s-run" disabled>Find similar</button>
+    </div>
+    <div class="status" id="s-status">Choose a symbol and press Find similar.</div>
+    <canvas id="cv2"></canvas>
+    <div class="scroll" style="margin-top:12px"><table id="stbl"><thead></thead><tbody></tbody></table></div>
+    <p class="note">Shape match uses z-normalized log prices, so only the pattern of movement counts, not the price level. Red is the query. Grey lines are the closest historical windows continued past their end; the blue line is their average continuation. Twenty matches is a small sample; treat it as context, not a signal.</p>
+  </div>
+</section>
+</main>
+<script>
+// ==PURE-START==
+const PN = ["bull_engulfing","bear_engulfing","hammer","shooting_star","inside_break_up","inside_break_dn","morning_star","evening_star","three_white_soldiers","three_black_crows","breakout_up","breakout_dn"];
+const DIR = {bull_engulfing:1,bear_engulfing:-1,hammer:1,shooting_star:-1,inside_break_up:1,inside_break_dn:-1,morning_star:1,evening_star:-1,three_white_soldiers:1,three_black_crows:-1,breakout_up:1,breakout_dn:-1};
+const LABEL = {bull_engulfing:"Bullish engulfing",bear_engulfing:"Bearish engulfing",hammer:"Hammer",shooting_star:"Shooting star",inside_break_up:"Inside bar break up",inside_break_dn:"Inside bar break down",morning_star:"Morning star",evening_star:"Evening star",three_white_soldiers:"Three white soldiers",three_black_crows:"Three black crows",breakout_up:"Breakout high",breakout_dn:"Breakout low"};
+
+function parseTime(s){
+  s = s.trim().replace(/^"|"$/g,"");
+  if(/^\d{9,13}$/.test(s)){ const v=+s; return v<1e11 ? v*1000 : v; }
+  let m = s.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+  if(m) return Date.UTC(+m[1],+m[2]-1,+m[3],+(m[4]||0),+(m[5]||0),+(m[6]||0));
+  m = s.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+  if(m) return Date.UTC(+m[3],+m[2]-1,+m[1],+(m[4]||0),+(m[5]||0),+(m[6]||0));
+  const d = new Date(s);
+  if(isNaN(d)) return NaN;
+  return Date.UTC(d.getFullYear(),d.getMonth(),d.getDate(),d.getHours(),d.getMinutes(),d.getSeconds());
+}
+
+function parseCSV(text, fallbackName){
+  if(text.charCodeAt(0)===0xFEFF) text = text.slice(1);
+  const lines = text.split(/\r?\n/);
+  let hi = 0; while(hi<lines.length && !lines[hi].trim()) hi++;
+  if(hi>=lines.length) throw new Error("File is empty");
+  const hl = lines[hi];
+  const delim = [",","\t",";","|"].map(d=>[d,hl.split(d).length]).sort((a,b)=>b[1]-a[1])[0][0];
+  const clean = x => x.trim().replace(/^"|"$/g,"").toLowerCase();
+  const head = hl.split(delim).map(clean);
+  const find = (...names) => { for(const n of names){ const i=head.indexOf(n); if(i>=0) return i; } return -1; };
+  let ti = find("timestamp","datetime","date","time","date_time","date/time");
+  if(ti<0) ti = head.findIndex(x=>x.includes("date")||x.includes("time"));
+  const oi=find("open","o","open price"), hi_=find("high","h","high price"), li=find("low","l","low price");
+  const ci=find("close","c","close price","adj close","last","ltp");
+  const si=find("symbol","ticker","instrument","name","tradingsymbol");
+  if([ti,oi,hi_,li,ci].some(x=>x<0)) throw new Error("Need columns: date/time, open, high, low, close. Found: "+head.join(", "));
+  const groups = new Map();
+  for(let r=hi+1;r<lines.length;r++){
+    const ln = lines[r]; if(!ln) continue;
+    const f = ln.split(delim);
+    if(f.length<=Math.max(ti,oi,hi_,li,ci)) continue;
+    const t=parseTime(f[ti]), o=+f[oi], h=+f[hi_], l=+f[li], c=+f[ci];
+    if(!(t===t) || !(o>0) || !(h>0) || !(l>0) || !(c>0)) continue;
+    const key = si>=0 ? f[si].trim().replace(/^"|"$/g,"") || fallbackName : fallbackName;
+    let g = groups.get(key); if(!g){ g={t:[],o:[],h:[],l:[],c:[]}; groups.set(key,g); }
+    g.t.push(t); g.o.push(o); g.h.push(h); g.l.push(l); g.c.push(c);
+  }
+  const out = [];
+  for(const [name,g] of groups){
+    const S = buildSet(name,g);
+    if(S) out.push(S);
+  }
+  return out;
+}
+
+function buildSet(name,g){
+  let n = g.t.length;
+  if(n<60) return null;
+  let order = null;
+  for(let i=1;i<n;i++) if(g.t[i]<=g.t[i-1]){ order = Array.from({length:n},(_,k)=>k).sort((a,b)=>g.t[a]-g.t[b]); break; }
+  const idx = order || Array.from({length:n},(_,k)=>k);
+  const T=[],O=[],H=[],L=[],C=[];
+  for(let k=0;k<n;k++){
+    const i = idx[k];
+    if(T.length && g.t[i]===T[T.length-1]){ O[O.length-1]=g.o[i]; H[H.length-1]=g.h[i]; L[L.length-1]=g.l[i]; C[C.length-1]=g.c[i]; continue; }
+    T.push(g.t[i]); O.push(g.o[i]); H.push(g.h[i]); L.push(g.l[i]); C.push(g.c[i]);
+  }
+  n = T.length;
+  if(n<60) return null;
+  const S = {name,n,t:Float64Array.from(T),o:Float64Array.from(O),h:Float64Array.from(H),l:Float64Array.from(L),c:Float64Array.from(C)};
+  S.lc = S.c.map(Math.log);
+  let tod=false; for(let i=0;i<Math.min(n,500);i++) if(S.t[i]%86400000!==0){tod=true;break;}
+  S.hasTime = tod;
+  return S;
+}
+
+function fmtDate(S,i){
+  const d = new Date(S.t[i]), p=x=>String(x).padStart(2,"0");
+  const ds = d.getUTCFullYear()+"-"+p(d.getUTCMonth()+1)+"-"+p(d.getUTCDate());
+  return S.hasTime ? ds+" "+p(d.getUTCHours())+":"+p(d.getUTCMinutes()) : ds;
+}
+
+function slide(a,N,isMax){
+  const n=a.length, out=new Float64Array(n).fill(NaN), dq=new Int32Array(n);
+  let hd=0, tl=0;
+  for(let i=0;i<n;i++){
+    if(i>=N){ while(hd<tl && dq[hd]<i-N) hd++; out[i]=a[dq[hd]]; }
+    while(hd<tl && (isMax ? a[dq[tl-1]]<=a[i] : a[dq[tl-1]]>=a[i])) tl--;
+    dq[tl++]=i;
+  }
+  return out;
+}
+
+function detect(S, brk){
+  const {o,h,l,c,n}=S;
+  const F={}; PN.forEach(k=>F[k]=new Uint8Array(n));
+  const body=new Float64Array(n), rng=new Float64Array(n), upw=new Float64Array(n), low=new Float64Array(n);
+  const big=new Uint8Array(n), small=new Uint8Array(n);
+  let s=0;
+  for(let i=0;i<n;i++){
+    body[i]=Math.abs(c[i]-o[i]); rng[i]=h[i]-l[i];
+    upw[i]=h[i]-Math.max(o[i],c[i]); low[i]=Math.min(o[i],c[i])-l[i];
+    s+=body[i]; if(i>=20) s-=body[i-20];
+    const cnt=Math.min(i+1,20);
+    if(cnt>=5) big[i] = body[i] > s/cnt ? 1 : 0;
+    small[i] = rng[i]>0 && body[i]<=0.3*rng[i] ? 1 : 0;
+  }
+  const bull=i=>c[i]>o[i], bear=i=>c[i]<o[i];
+  for(let i=1;i<n;i++){
+    F.bull_engulfing[i] = bull(i)&&bear(i-1)&&o[i]<=c[i-1]&&c[i]>=o[i-1] ? 1:0;
+    F.bear_engulfing[i] = bear(i)&&bull(i-1)&&o[i]>=c[i-1]&&c[i]<=o[i-1] ? 1:0;
+  }
+  for(let i=0;i<n;i++){
+    const r=rng[i];
+    F.hammer[i]        = r>0 && low[i]>=0.6*r && small[i] && upw[i]<=0.15*r ? 1:0;
+    F.shooting_star[i] = r>0 && upw[i]>=0.6*r && small[i] && low[i]<=0.15*r ? 1:0;
+  }
+  for(let i=2;i<n;i++){
+    const inside = h[i-1]<h[i-2] && l[i-1]>l[i-2];
+    F.inside_break_up[i] = inside && c[i]>h[i-2] ? 1:0;
+    F.inside_break_dn[i] = inside && c[i]<l[i-2] ? 1:0;
+    const mid=(o[i-2]+c[i-2])/2;
+    F.morning_star[i] = bear(i-2)&&big[i-2]&&small[i-1]&&bull(i)&&c[i]>mid ? 1:0;
+    F.evening_star[i] = bull(i-2)&&big[i-2]&&small[i-1]&&bear(i)&&c[i]<mid ? 1:0;
+    F.three_white_soldiers[i] = bull(i)&&bull(i-1)&&bull(i-2)&&c[i]>c[i-1]&&c[i-1]>c[i-2]&&o[i]>o[i-1]&&o[i-1]>o[i-2] ? 1:0;
+    F.three_black_crows[i]    = bear(i)&&bear(i-1)&&bear(i-2)&&c[i]<c[i-1]&&c[i-1]<c[i-2]&&o[i]<o[i-1]&&o[i-1]<o[i-2] ? 1:0;
+  }
+  const mx=slide(h,brk,true), mn=slide(l,brk,false);
+  for(let i=brk;i<n;i++){
+    const up=c[i]>mx[i], dn=c[i]<mn[i];
+    const pu=i-1>=brk && c[i-1]>mx[i-1], pd=i-1>=brk && c[i-1]<mn[i-1];
+    F.breakout_up[i]= up&&!pu ? 1:0;
+    F.breakout_dn[i]= dn&&!pd ? 1:0;
+  }
+  S.flags=F; S.sig={};
+  for(const p of PN){ const a=[]; const f=F[p]; for(let i=0;i<n;i++) if(f[i]) a.push(i); S.sig[p]=Int32Array.from(a); }
+}
+
+function runStats(sets, horizons, cost, seg){
+  const segs = sets.map(S=>seg(S));
+  const base={};
+  for(const h of horizons){
+    let s=0,n=0;
+    sets.forEach((S,k)=>{ const [a,b]=segs[k]; for(let i=a;i+h<b;i++){ s+=S.c[i+h]/S.o[i+1]-1; n++; } });
+    base[h]=n?s/n:NaN;
+  }
+  const out={};
+  for(const p of PN){
+    const d=DIR[p];
+    for(const h of horizons){
+      const arr=[];
+      sets.forEach((S,k)=>{
+        const [a,b]=segs[k], idx=S.sig[p];
+        for(let j=0;j<idx.length;j++){ const i=idx[j]; if(i<a||i+h>=b) continue; arr.push((S.c[i+h]/S.o[i+1]-1)*d-cost); }
+      });
+      const n=arr.length;
+      if(n<2){ out[p+"|"+h]=null; continue; }
+      let sum=0,wins=0; for(const v of arr){ sum+=v; if(v>0) wins++; }
+      const mean=sum/n; let ss=0; for(const v of arr) ss+=(v-mean)*(v-mean);
+      const sd=Math.sqrt(ss/(n-1));
+      const sorted=Float64Array.from(arr).sort(); const med=n%2? sorted[(n-1)/2] : (sorted[n/2-1]+sorted[n/2])/2;
+      const bm=base[h]*d-cost;
+      out[p+"|"+h]={n,mean:mean*100,median:med*100,win:wins/n*100,excess:(mean-bm)*100,t:sd>0?(mean-bm)/(sd/Math.sqrt(n)):NaN};
+    }
+  }
+  return out;
+}
+
+function analyze(sets, horizons, cost, brk, trainPct){
+  for(const S of sets) detect(S, brk);
+  const all=runStats(sets,horizons,cost,S=>[0,S.n]);
+  const tr =runStats(sets,horizons,cost,S=>[0,Math.floor(S.n*trainPct/100)]);
+  const te =runStats(sets,horizons,cost,S=>[Math.floor(S.n*trainPct/100),S.n]);
+  const rows=[];
+  for(const p of PN) for(const h of horizons){
+    const a=all[p+"|"+h]; if(!a) continue;
+    const x=tr[p+"|"+h], y=te[p+"|"+h];
+    rows.push({p,dir:DIR[p],h,n:a.n,mean:a.mean,median:a.median,win:a.win,excess:a.excess,t:a.t,
+      tre:x?x.excess:NaN,trt:x?x.t:NaN,trn:x?x.n:0,tee:y?y.excess:NaN,tet:y?y.t:NaN,ten:y?y.n:0});
+  }
+  return rows;
+}
+
+function similar(sets, qSym, qEnd, W, k, horizons, cost){
+  const Q=sets[qSym];
+  if(qEnd-W+1<0) throw new Error("Window starts before the data begins");
+  const q=new Float64Array(W); let m=0;
+  for(let j=0;j<W;j++) m+=Q.lc[qEnd-W+1+j]; m/=W;
+  let v=0; for(let j=0;j<W;j++){ const z=Q.lc[qEnd-W+1+j]-m; v+=z*z; }
+  const sd=Math.sqrt(v/W); if(sd<1e-12) throw new Error("Query window is flat");
+  for(let j=0;j<W;j++) q[j]=(Q.lc[qEnd-W+1+j]-m)/sd;
+  const maxH=Math.max(...horizons), all=[];
+  sets.forEach((S,si)=>{
+    const nv=S.n-W-maxH+1; if(nv<=0) return;
+    const lc=S.lc, d=new Float32Array(nv);
+    for(let i=0;i<nv;i++){
+      let mm=0; for(let j=0;j<W;j++) mm+=lc[i+j]; mm/=W;
+      let vv=0,dot=0; for(let j=0;j<W;j++){ const z=lc[i+j]-mm; vv+=z*z; dot+=z*q[j]; }
+      const s2=Math.sqrt(vv/W);
+      d[i]= s2<1e-12 ? 2*W : 2*W-2*dot/s2;
+    }
+    const keep=Math.min(nv,k*50);
+    const thr=Float32Array.from(d).sort()[keep-1];
+    const cand=[]; for(let i=0;i<nv;i++) if(d[i]<=thr) cand.push(i);
+    cand.sort((x,y)=>d[x]-d[y]);
+    const picked=[];
+    for(const i of cand){
+      if(si===qSym && Math.abs(i+W-1-qEnd)<W) continue;
+      if(picked.every(j=>Math.abs(i-j)>=W)){ picked.push(i); if(picked.length===k) break; }
+    }
+    picked.forEach(i=>all.push({si,e:i+W-1,dist:Math.max(0,d[i])}));
+  });
+  all.sort((a,b)=>a.dist-b.dist);
+  const top=all.slice(0,k);
+  top.forEach(r=>{ const S=sets[r.si]; r.ret=horizons.map(h=>S.c[r.e+h]/S.o[r.e+1]-1-cost); });
+  const summary=horizons.map((h,j)=>{
+    const a=top.map(r=>r.ret[j]).sort((x,y)=>x-y), n=a.length;
+    if(!n) return {h,n:0};
+    const mean=a.reduce((s,x)=>s+x,0)/n;
+    return {h,n,mean:mean*100,median:(n%2?a[(n-1)/2]:(a[n/2-1]+a[n/2])/2)*100,up:a.filter(x=>x>0).length/n*100};
+  });
+  return {q,top,summary,maxH};
+}
+
+function synth(seed,n){
+  let s=seed*2654435761>>>0; const rnd=()=>{ s^=s<<13;s>>>=0;s^=s>>>17;s^=s<<5;s>>>=0; return (s>>>0)/4294967296; };
+  const gauss=()=>{ let u=0,v=0; while(!u)u=rnd(); while(!v)v=rnd(); return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v); };
+  const g={t:[],o:[],h:[],l:[],c:[]}; let c=100, t=Date.UTC(2012,0,2);
+  for(let i=0;i<n;i++){
+    const o=c*Math.exp(gauss()*0.004); c=c*Math.exp(gauss()*0.012);
+    const h=Math.max(o,c)*(1+Math.abs(gauss())*0.006), l=Math.min(o,c)*(1-Math.abs(gauss())*0.006);
+    while(new Date(t).getUTCDay()%6===0) t+=86400000;
+    g.t.push(t); g.o.push(o); g.h.push(h); g.l.push(l); g.c.push(c); t+=86400000;
+  }
+  return g;
+}
+// ==PURE-END==
+// ==UI==
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const st={sets:[],rows:[],sort:{k:"t",dir:-1},horizons:[1,3,5,10],cost:0.0005,cs:0,view:140,pos:0,hl:-1,range:null,sim:null};
+const cv=(n)=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const yieldUI=()=>new Promise(r=>setTimeout(r,16));
+function setStatus(msg,err){ const e=$("#status"); e.textContent=msg; e.className="status"+(err?" err":""); }
+const fmt=(x,d=2)=>Number.isFinite(x)?x.toFixed(d):"–";
+const cls=x=>!Number.isFinite(x)?"":x>0?"pos":x<0?"neg":"";
+
+// ---------- loading ----------
+async function handleFiles(files){
+  try{
+    $("#run").disabled=true; st.sets=[];
+    for(const f of files){
+      setStatus("Reading "+f.name+"…"); await yieldUI();
+      const text=await f.text();
+      const base=f.name.replace(/\.[^.]+$/,"");
+      parseCSV(text,base).forEach(S=>st.sets.push(S));
+    }
+    if(!st.sets.length) throw new Error("No usable data (need at least 60 valid rows per symbol).");
+    await runAnalysis();
+  }catch(e){ setStatus(e.message,true); }
+}
+function loadSample(){
+  st.sets=[];
+  [1,2,3].forEach(i=>st.sets.push(buildSet("SAMPLE"+i,synth(i,3500))));
+  runAnalysis(true);
+}
+async function runAnalysis(isSample){
+  try{
+    if(!st.sets.length) return;
+    const hs=[...new Set($("#p-h").value.split(/[,\s]+/).map(Number).filter(x=>x>=1&&x<=250&&Number.isInteger(x)))].sort((a,b)=>a-b).slice(0,6);
+    if(!hs.length) throw new Error("Enter hold periods like 1,3,5,10");
+    st.horizons=hs; st.cost=Math.max(0,+$("#p-cost").value||0)/1e4;
+    const brk=Math.max(5,Math.min(250,+$("#p-brk").value||20)), split=Math.max(30,Math.min(90,+$("#p-split").value||70));
+    setStatus("Analyzing…"); await yieldUI();
+    st.rows=analyze(st.sets,hs,st.cost,brk,split);
+    const total=st.sets.reduce((a,S)=>a+S.n,0);
+    setStatus((isSample?"Sample data (random walk, no real edge expected). ":"")+st.sets.length+" symbol(s), "+total.toLocaleString()+" bars analyzed.");
+    $("#loaded").innerHTML=st.sets.map(S=>'<span class="chip">'+esc(S.name)+" · "+S.n.toLocaleString()+" bars · "+fmtDate(S,0)+" to "+fmtDate(S,S.n-1)+"</span>").join("");
+    $("#run").disabled=false; $("#s-run").disabled=false;
+    st.split=split; st.rows.forEach(r=>r.v=verdict(r)); st.sel=null; $("#detail").hidden=true; setLoaded(); initChartControls(); renderTiles(); renderTable(); drawChart();
+    $("#s-status").textContent="Choose a symbol and press Find similar.";
+  }catch(e){ setStatus(e.message,true); }
+}
+
+// ---------- table ----------
+function verdict(r){
+  if(!(Math.abs(r.t)>=2)) return "No clear edge";
+  const s=Math.sign(r.excess);
+  if(Math.sign(r.tre)===s&&Math.sign(r.tee)===s&&r.ten>=20&&Math.abs(r.tet)>=1) return s>0?"Holds up: better":"Holds up: worse";
+  return "Mixed";
+}
+const vcls=v=>v==="Holds up: better"?"ok":v==="Holds up: worse"?"bad":v==="Mixed"?"warn":"";
+function setLoaded(){
+  document.querySelectorAll(".pane .body").forEach(b=>b.hidden=false);
+  document.querySelectorAll(".pane [data-empty]").forEach(b=>b.hidden=true);
+  $("#drop").classList.add("compact"); $("#drop-t").textContent="Drop new files to replace the data";
+}
+function renderTiles(){
+  const R=st.rows, sig=R.filter(r=>Math.abs(r.t)>=2).length, hold=R.filter(r=>r.v.startsWith("Holds up")).length;
+  const T=[[R.length,"pattern and hold-period combinations tested"],[sig,"with |t| ≥ 2; about "+(R.length*0.046).toFixed(1)+" expected by pure chance"],[hold,"hold up in both train and test"]];
+  $("#tiles").innerHTML=T.map(([a,b])=>'<div class="tile"><b>'+a+"</b><span>"+b+"</span></div>").join("");
+}
+const COLS=[["p","Pattern",0],["h","Hold",0],["v","Verdict",0],["n","Trades",0],["mean","Mean %",2],["win","Win %",1],["excess","Excess %",2],["t","t",2],["tre","Train excess %",2],["trt","Train t",2],["tee","Test excess %",2],["tet","Test t",2],["ten","Test trades",0]];
+const absK=k=>k==="t"||k==="trt"||k==="tet";
+function renderTable(){
+  const minN=$("#f-n").checked?30:2, onlyT=$("#f-t").checked;
+  let rows=st.rows.filter(r=>r.n>=minN&&(!onlyT||Math.abs(r.t)>=2));
+  const {k,dir}=st.sort;
+  const val=(r)=>{ const x=r[k]; return typeof x==="string"?x:(Number.isFinite(x)?(absK(k)?Math.abs(x):x):-Infinity); };
+  rows=rows.slice().sort((a,b)=>{ const x=val(a),y=val(b); return typeof x==="string"?dir*x.localeCompare(y):dir*(x-y); });
+  $("#tbl thead").innerHTML="<tr>"+COLS.map(c=>'<th data-k="'+c[0]+'">'+c[1]+(st.sort.k===c[0]?' <span class="arr">'+(st.sort.dir>0?"▲":"▼")+"</span>":"")+"</th>").join("")+"</tr>";
+  $("#tbl tbody").innerHTML=rows.length?rows.map(r=>{
+    const hit=Math.abs(r.t)>=2;
+    return '<tr data-p="'+r.p+'" data-h="'+r.h+'" class="'+(st.sel===r.p+"|"+r.h?"sel":"")+'"><td>'+LABEL[r.p]+(r.dir<0?" (short)":"")+"</td><td>"+r.h+'</td><td><span class="badge '+vcls(r.v)+'">'+r.v+"</span></td><td>"+r.n+
+      '</td><td class="'+cls(r.mean)+'">'+fmt(r.mean)+"</td><td>"+fmt(r.win,1)+'</td><td class="'+cls(r.excess)+'">'+fmt(r.excess)+"</td><td>"+(hit?"<b>"+fmt(r.t)+"</b>":fmt(r.t))+
+      '</td><td class="'+cls(r.tre)+'">'+fmt(r.tre)+"</td><td>"+fmt(r.trt)+'</td><td class="'+cls(r.tee)+'">'+fmt(r.tee)+"</td><td>"+fmt(r.tet)+"</td><td>"+r.ten+"</td></tr>";
+  }).join(""):'<tr><td colspan="13" style="text-align:left;color:var(--muted)">No rows match the filters.</td></tr>';
+}
+$("#tbl thead").addEventListener("click",e=>{ const th=e.target.closest("th"); if(!th) return; const k=th.dataset.k; st.sort={k,dir:st.sort.k===k?-st.sort.dir:(k==="p"||k==="v"?1:-1)}; renderTable(); });
+$("#tbl tbody").addEventListener("click",e=>{ const tr=e.target.closest("tr[data-p]"); if(tr) showDetail(tr.dataset.p,+tr.dataset.h); });
+$("#f-n").onchange=$("#f-t").onchange=renderTable;
+
+// ---------- pattern detail ----------
+function prep(c){ const dpr=window.devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight; c.width=Math.round(w*dpr); c.height=Math.round(h*dpr); const g=c.getContext("2d"); g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0,0,w,h); g.font='12px "IBM Plex Sans",system-ui,sans-serif'; return [g,w,h]; }
+function tradesFor(p,h){
+  const d=DIR[p], out=[]; const cut=Math.floor;
+  st.sets.forEach(S=>{ const idx=S.sig[p], sp=cut(S.n*st.split/100); for(let j=0;j<idx.length;j++){ const i=idx[j]; if(i+h>=S.n) continue; out.push({t:S.t[i],r:((S.c[i+h]/S.o[i+1]-1)*d-st.cost)*100,test:i>=sp}); } });
+  out.sort((a,b)=>a.t-b.t); return out;
+}
+function showDetail(p,h){
+  st.sel=p+"|"+h; st.selDetail={p,h}; renderTable();
+  const tr=tradesFor(p,h); if(tr.length<2) return;
+  $("#detail").hidden=false;
+  $("#d-title").textContent=LABEL[p]+(DIR[p]<0?" (short)":"")+", held "+h+" bar"+(h>1?"s":"");
+  const rs=tr.map(x=>x.r), n=rs.length, mean=rs.reduce((a,b)=>a+b,0)/n, best=Math.max(...rs), worst=Math.min(...rs);
+  $("#d-note").textContent=n+" trades. Average "+mean.toFixed(2)+"% per trade, best "+best.toFixed(2)+"%, worst "+worst.toFixed(2)+"%. A few big winners can hide a poor typical trade, so check that the curve rises steadily rather than in one jump.";
+  drawDetail();
+  $("#detail").scrollIntoView({behavior:"smooth",block:"nearest"});
+}
+function drawDetail(){
+  if(!st.selDetail||$("#detail").hidden) return;
+  const {p,h}=st.selDetail, tr=tradesFor(p,h), rs=tr.map(x=>x.r);
+  const mut=cv("--muted"),line=cv("--line"),acc=cv("--accent"),up=cv("--up"),dn=cv("--down"),ink=cv("--ink");
+  { // histogram
+    const [g,w,ht]=prep($("#cv3")), s=rs.slice().sort((a,b)=>a-b), q=f=>s[Math.min(s.length-1,Math.floor(f*(s.length-1)))];
+    let lo=q(0.01),hi=q(0.99); if(hi-lo<1e-9){lo-=1;hi+=1;}
+    const B=28, cnt=new Array(B).fill(0), bw=(hi-lo)/B; for(const v of rs){ const k=Math.min(B-1,Math.max(0,Math.floor((v-lo)/bw))); cnt[k]++; }
+    const mx=Math.max(...cnt), padL=8,padR=8,padT=10,padB=24, pw=w-padL-padR, ph=ht-padT-padB, X=v=>padL+(v-lo)/(hi-lo)*pw;
+    cnt.forEach((c,k)=>{ const mid=lo+(k+.5)*bw; g.fillStyle=mid>=0?up:dn; g.globalAlpha=.85; const bh=c/mx*ph; g.fillRect(padL+k*pw/B+1,padT+ph-bh,pw/B-2,bh); }); g.globalAlpha=1;
+    if(lo<0&&hi>0){ g.strokeStyle=mut; g.beginPath(); g.moveTo(X(0),padT); g.lineTo(X(0),padT+ph); g.stroke(); }
+    const mean=rs.reduce((a,b)=>a+b,0)/rs.length; g.strokeStyle=acc; g.lineWidth=2; g.beginPath(); g.moveTo(X(Math.max(lo,Math.min(hi,mean))),padT); g.lineTo(X(Math.max(lo,Math.min(hi,mean))),padT+ph); g.stroke();
+    g.fillStyle=mut; g.textBaseline="alphabetic"; g.textAlign="left"; g.fillText(lo.toFixed(1)+"%",padL,ht-6); g.textAlign="right"; g.fillText(hi.toFixed(1)+"%",w-padR,ht-6); g.textAlign="center"; g.fillStyle=acc; g.fillText("mean "+mean.toFixed(2)+"%",Math.max(60,Math.min(w-60,X(mean))),ht-6);
+  }
+  { // cumulative
+    const [g,w,ht]=prep($("#cv4")); const cum=[]; let a=0; for(const t of tr){ a+=t.r; cum.push(a); }
+    let lo=Math.min(0,...cum),hi=Math.max(0,...cum); if(hi-lo<1e-9){hi+=1;}
+    const padL=8,padR=52,padT=10,padB=10, X=i=>padL+i/(cum.length-1)*(w-padL-padR), Y=v=>padT+(hi-v)/(hi-lo)*(ht-padT-padB);
+    g.strokeStyle=line; g.beginPath(); g.moveTo(padL,Y(0)); g.lineTo(w-padR,Y(0)); g.stroke();
+    g.lineWidth=2; for(let i=1;i<cum.length;i++){ g.strokeStyle=tr[i].test?acc:mut; g.beginPath(); g.moveTo(X(i-1),Y(cum[i-1])); g.lineTo(X(i),Y(cum[i])); g.stroke(); }
+    g.fillStyle=ink; g.textAlign="left"; g.textBaseline="middle"; g.fillText((a>=0?"+":"")+a.toFixed(1)+"%",w-padR+6,Y(a));
+  }
+}
+
+// ---------- chart ----------
+function initChartControls(){
+  const opts=st.sets.map((S,i)=>'<option value="'+i+'">'+esc(S.name)+"</option>").join("");
+  $("#c-sym").innerHTML=opts; $("#s-sym").innerHTML=opts;
+  $("#c-pat").innerHTML='<option value="all">All patterns</option>'+PN.map(p=>'<option value="'+p+'">'+LABEL[p]+"</option>").join("");
+  st.cs=0; setChartPos(Infinity);
+}
+function setChartPos(p){
+  const S=st.sets[st.cs]; if(!S) return;
+  st.view=Math.min(+$("#c-view").value,S.n);
+  const max=Math.max(0,S.n-st.view);
+  st.pos=Math.max(0,Math.min(p,max));
+  $("#c-pos").max=max; $("#c-pos").value=st.pos;
+}
+function drawChart(){
+  const S=st.sets[st.cs], c=$("#cv"); if(!S||$("#pane-chart").hidden) return;
+  const [g,w,h]=prep(c);
+  const ink=cv("--ink"),mut=cv("--muted"),line=cv("--line"),up=cv("--up"),dn=cv("--down"),hit=cv("--hit");
+  const a=st.pos, b=Math.min(S.n,a+st.view);
+  let lo=Infinity,hi=-Infinity; for(let i=a;i<b;i++){ if(S.l[i]<lo)lo=S.l[i]; if(S.h[i]>hi)hi=S.h[i]; }
+  const padL=8,padR=58,padT=14,padB=22, pw=w-padL-padR, ph=h-padT-padB, span=(hi-lo)||1;
+  lo-=span*0.04; hi+=span*0.04;
+  const y=v=>padT+(hi-v)/(hi-lo)*ph, bw=pw/(b-a);
+  st.range={a,b,padL,bw,lo,hi,padT,ph,w,h};
+  g.textBaseline="middle";
+  const px=v=>v>=1000?v.toFixed(0):v.toFixed(2);
+  for(let k=0;k<=4;k++){ const v=lo+(hi-lo)*k/4, yy=y(v); g.strokeStyle=line; g.lineWidth=1; g.beginPath(); g.moveTo(padL,yy); g.lineTo(w-padR,yy); g.stroke(); g.fillStyle=mut; g.textAlign="left"; g.fillText(px(v),w-padR+6,yy); }
+  if(st.hl>=a&&st.hl<b){ g.fillStyle=hit; g.fillRect(padL+(st.hl-a)*bw,padT,bw,ph); }
+  for(let i=a;i<b;i++){
+    const x=padL+(i-a+0.5)*bw, col=S.c[i]>=S.o[i]?up:dn;
+    g.strokeStyle=col; g.fillStyle=col; g.lineWidth=1;
+    g.beginPath(); g.moveTo(x,y(S.h[i])); g.lineTo(x,y(S.l[i])); g.stroke();
+    const top=y(Math.max(S.o[i],S.c[i])), bot=y(Math.min(S.o[i],S.c[i])), cw=Math.max(1,bw*0.7);
+    g.fillRect(x-cw/2,top,cw,Math.max(1,bot-top));
+  }
+  const sel=$("#c-pat").value, pats=sel==="all"?PN:[sel], m=Math.max(3,Math.min(7,bw*0.6));
+  for(const p of pats){
+    const f=S.flags[p], d=DIR[p]; g.fillStyle=d>0?up:dn;
+    for(let i=a;i<b;i++) if(f[i]){
+      const x=padL+(i-a+0.5)*bw; g.beginPath();
+      if(d>0){ const yy=y(S.l[i])+4; g.moveTo(x,yy); g.lineTo(x-m,yy+m*1.6); g.lineTo(x+m,yy+m*1.6); }
+      else { const yy=y(S.h[i])-4; g.moveTo(x,yy); g.lineTo(x-m,yy-m*1.6); g.lineTo(x+m,yy-m*1.6); }
+      g.closePath(); g.fill();
+    }
+  }
+  g.fillStyle=mut; g.textBaseline="alphabetic"; g.textAlign="center";
+  for(let k=0;k<5;k++){ const i=Math.min(b-1,a+Math.floor((b-a)*k/5)); g.fillText(fmtDate(S,i).slice(0,S.hasTime?16:10),padL+(i-a+0.5)*bw+(k===0?30:0),h-6); }
+  const X=st.cross;
+  if(X&&X.i>=a&&X.i<b){
+    const x=padL+(X.i-a+0.5)*bw; g.strokeStyle=mut; g.lineWidth=1; g.setLineDash([3,3]);
+    g.beginPath(); g.moveTo(x,padT); g.lineTo(x,padT+ph); g.stroke();
+    if(X.y>=padT&&X.y<=padT+ph){ g.beginPath(); g.moveTo(padL,X.y); g.lineTo(w-padR,X.y); g.stroke(); g.setLineDash([]);
+      const pv=hi-(X.y-padT)/ph*(hi-lo); g.fillStyle=ink; g.fillRect(w-padR+1,X.y-9,padR-1,18); g.fillStyle=cv("--surface"); g.textAlign="left"; g.textBaseline="middle"; g.fillText(px(pv),w-padR+6,X.y); }
+    g.setLineDash([]);
+  }
+  renderOcc();
+}
+function renderOcc(){
+  const S=st.sets[st.cs], sel=$("#c-pat").value, list=[];
+  for(const p of (sel==="all"?PN:[sel])){ const idx=S.sig[p]; for(let j=idx.length-1;j>=0&&j>idx.length-400;j--) list.push([idx[j],p]); }
+  list.sort((x,y)=>y[0]-x[0]);
+  $("#occ").innerHTML=list.slice(0,200).map(([i,p])=>'<div data-i="'+i+'"><span>'+fmtDate(S,i)+"</span><span>"+LABEL[p]+"</span></div>").join("")||'<div style="cursor:default">No occurrences.</div>';
+}
+$("#occ").addEventListener("click",e=>{ const d=e.target.closest("div[data-i]"); if(!d) return; const i=+d.dataset.i; st.hl=i; setChartPos(i-Math.floor(st.view/2)); drawChart(); });
+$("#c-sym").onchange=()=>{ st.cs=+$("#c-sym").value; st.hl=-1; setChartPos(Infinity); drawChart(); };
+$("#c-pat").onchange=drawChart;
+$("#c-view").oninput=()=>{ setChartPos(st.pos); drawChart(); };
+$("#c-pos").oninput=()=>{ st.pos=+$("#c-pos").value; drawChart(); };
+{
+  const el=$("#cv"); let drag=null;
+  const idxAt=(e)=>{ const R=st.range,r=el.getBoundingClientRect(); return R.a+Math.floor((e.clientX-r.left-R.padL)/R.bw); };
+  el.addEventListener("pointerdown",e=>{ drag={x:e.clientX,pos:st.pos,moved:false}; el.setPointerCapture(e.pointerId); });
+  el.addEventListener("pointermove",e=>{
+    const S=st.sets[st.cs]; if(!S||!st.range) return;
+    if(drag){ const dx=e.clientX-drag.x; if(Math.abs(dx)>3) drag.moved=true; if(drag.moved) setChartPos(drag.pos-Math.round(dx/st.range.bw)); }
+    const R=st.range, r=el.getBoundingClientRect(), i=idxAt(e);
+    if(i>=R.a&&i<R.b){
+      st.cross={i,y:e.clientY-r.top};
+      const names=PN.filter(p=>S.flags[p][i]).map(p=>LABEL[p]);
+      $("#tip").textContent=fmtDate(S,i)+"   O "+S.o[i].toFixed(2)+"  H "+S.h[i].toFixed(2)+"  L "+S.l[i].toFixed(2)+"  C "+S.c[i].toFixed(2)+(names.length?"   ·   "+names.join(", "):"");
+    } else st.cross=null;
+    drawChart();
+  });
+  const end=()=>{ drag=null; };
+  el.addEventListener("pointerup",end); el.addEventListener("pointercancel",end);
+  el.addEventListener("pointerleave",()=>{ if(!drag){ st.cross=null; drawChart(); } });
+  el.addEventListener("wheel",e=>{
+    const S=st.sets[st.cs]; if(!S||!st.range) return; e.preventDefault();
+    const R=st.range, r=el.getBoundingClientRect(), n0=R.b-R.a;
+    const frac=Math.max(0,Math.min(1,(e.clientX-r.left-R.padL)/(R.bw*n0))), anchor=R.a+frac*n0;
+    const nv=Math.round(Math.max(30,Math.min(400,S.n,st.view*(e.deltaY>0?1.15:1/1.15))));
+    $("#c-view").value=nv; st.view=nv; setChartPos(Math.round(anchor-frac*nv)); drawChart();
+  },{passive:false});
+}
+
+// ---------- similarity ----------
+async function runSim(){
+  try{
+    const si=+$("#s-sym").value, S=st.sets[si];
+    const W=Math.max(8,Math.min(200,+$("#s-w").value||30)), k=Math.max(5,Math.min(100,+$("#s-k").value||20));
+    const qEnd=$("#s-end").value==="chart"&&si===st.cs&&st.range?st.range.b-1:S.n-1;
+    $("#s-status").textContent="Searching…"; await yieldUI();
+    const res=similar(st.sets,si,qEnd,W,k,st.horizons,st.cost);
+    st.sim={res,si,qEnd,W};
+    $("#s-status").textContent="Query: "+S.name+", "+fmtDate(S,qEnd-W+1)+" to "+fmtDate(S,qEnd)+" ("+W+" bars). Showing "+res.top.length+" closest matches.";
+    $("#stbl thead").innerHTML="<tr><th>Match</th><th>Window</th><th>Distance</th>"+st.horizons.map(h=>"<th>+"+h+" bars %</th>").join("")+"</tr>";
+    const body=res.top.map(r=>{ const T=st.sets[r.si]; return "<tr><td>"+esc(T.name)+"</td><td>"+fmtDate(T,r.e-W+1)+" to "+fmtDate(T,r.e)+"</td><td>"+fmt(r.dist)+"</td>"+r.ret.map(x=>'<td class="'+cls(x)+'">'+fmt(x*100)+"</td>").join("")+"</tr>"; }).join("");
+    const sum=res.summary.filter(s=>s.n);
+    const foot=sum.length?'<tr style="font-weight:600"><td>Mean</td><td></td><td></td>'+res.summary.map(s=>'<td class="'+cls(s.mean)+'">'+fmt(s.mean)+"</td>").join("")+'</tr><tr style="font-weight:600"><td>Median</td><td></td><td></td>'+res.summary.map(s=>'<td class="'+cls(s.median)+'">'+fmt(s.median)+"</td>").join("")+'</tr><tr style="font-weight:600"><td>Finished up</td><td></td><td></td>'+res.summary.map(s=>"<td>"+fmt(s.up,0)+"%</td>").join("")+"</tr>":"";
+    $("#stbl tbody").innerHTML=body+foot;
+    drawSim();
+  }catch(e){ $("#s-status").textContent=e.message; $("#s-status").className="status err"; return; }
+  $("#s-status").className="status";
+}
+function drawSim(){
+  if(!st.sim) return;
+  const {res,si,qEnd,W}=st.sim, c=$("#cv2"), dpr=window.devicePixelRatio||1, w=c.clientWidth, h=c.clientHeight;
+  c.width=Math.round(w*dpr); c.height=Math.round(h*dpr);
+  const g=c.getContext("2d"); g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0,0,w,h);
+  const mut=cv("--muted"),line=cv("--line"),acc=cv("--accent"),dn=cv("--down");
+  const H=res.maxH, L=W+H, paths=[];
+  for(const r of res.top){
+    const lc=st.sets[r.si].lc, s=r.e-W+1; let m=0; for(let j=0;j<W;j++) m+=lc[s+j]; m/=W;
+    let v=0; for(let j=0;j<W;j++){ const z=lc[s+j]-m; v+=z*z; } const sd=Math.sqrt(v/W)||1;
+    const p=new Float64Array(L); for(let j=0;j<L;j++) p[j]=(lc[s+j]-m)/sd; paths.push(p);
+  }
+  const mean=new Float64Array(H); for(let j=0;j<H;j++){ let a=0; for(const p of paths) a+=p[W+j]; mean[j]=a/(paths.length||1); }
+  let lo=Math.min(...res.q),hi=Math.max(...res.q); for(const p of paths) for(let j=0;j<L;j++){ if(p[j]<lo)lo=p[j]; if(p[j]>hi)hi=p[j]; }
+  lo=Math.max(lo,-6); hi=Math.min(hi,6);
+  const padL=10,padR=10,padT=12,padB=22, x=j=>padL+(j/(L-1))*(w-padL-padR), y=v=>padT+(hi-Math.max(lo,Math.min(hi,v)))/((hi-lo)||1)*(h-padT-padB);
+  g.strokeStyle=line; g.setLineDash([4,4]); g.beginPath(); g.moveTo(x(W-1),padT); g.lineTo(x(W-1),h-padB); g.stroke(); g.setLineDash([]);
+  g.lineWidth=1; g.strokeStyle=mut; g.globalAlpha=0.28;
+  for(const p of paths){ g.beginPath(); for(let j=0;j<L;j++) j?g.lineTo(x(j),y(p[j])):g.moveTo(x(j),y(p[j])); g.stroke(); }
+  g.globalAlpha=1; g.lineWidth=2.2; g.strokeStyle=acc; g.beginPath(); g.moveTo(x(W-1),y(0)); 
+  const avgEnd=paths.length? paths.reduce((a,p)=>a+p[W-1],0)/paths.length : 0;
+  g.moveTo(x(W-1),y(avgEnd)); for(let j=0;j<H;j++) g.lineTo(x(W+j),y(mean[j])); g.stroke();
+  g.lineWidth=2.6; g.strokeStyle=dn; g.beginPath(); for(let j=0;j<W;j++) j?g.lineTo(x(j),y(res.q[j])):g.moveTo(x(j),y(res.q[j])); g.stroke();
+  g.fillStyle=mut; g.font='12px "IBM Plex Sans",system-ui,sans-serif'; g.textAlign="left"; g.fillText("window",padL,h-6); g.textAlign="right"; g.fillText("next "+H+" bars",w-padR,h-6);
+}
+$("#s-run").onclick=runSim;
+
+// ---------- wiring ----------
+const drop=$("#drop"), fileIn=$("#file");
+drop.onclick=()=>fileIn.click();
+drop.onkeydown=e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); fileIn.click(); } };
+fileIn.onchange=()=>{ if(fileIn.files.length) handleFiles([...fileIn.files]); fileIn.value=""; };
+["dragenter","dragover"].forEach(ev=>drop.addEventListener(ev,e=>{ e.preventDefault(); drop.classList.add("over"); }));
+["dragleave","drop"].forEach(ev=>drop.addEventListener(ev,e=>{ e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop",e=>{ if(e.dataTransfer.files.length) handleFiles([...e.dataTransfer.files]); });
+$("#sample").onclick=loadSample;
+document.querySelectorAll("[data-sample]").forEach(b=>b.onclick=loadSample);
+function isDark(){ const t=document.documentElement.dataset.theme; return t?t==="dark":matchMedia("(prefers-color-scheme: dark)").matches; }
+function redrawAll(){ drawChart(); drawSim(); drawDetail(); }
+$("#theme").textContent=isDark()?"Light mode":"Dark mode";
+$("#theme").onclick=()=>{ document.documentElement.dataset.theme=isDark()?"light":"dark"; $("#theme").textContent=isDark()?"Light mode":"Dark mode"; redrawAll(); };
+$("#run").onclick=()=>runAnalysis(false);
+document.querySelectorAll(".tab").forEach(t=>t.onclick=()=>{
+  document.querySelectorAll(".tab").forEach(x=>x.setAttribute("aria-selected",x===t));
+  ["stats","chart","sim"].forEach(n=>$("#pane-"+n).hidden=n!==t.dataset.tab);
+  if(t.dataset.tab==="chart") drawChart(); if(t.dataset.tab==="sim") drawSim();
+});
+window.addEventListener("resize",()=>{ if(!$("#pane-chart").hidden) drawChart(); if(!$("#pane-sim").hidden) drawSim(); drawDetail(); });
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change",()=>{ $("#theme").textContent=isDark()?"Light mode":"Dark mode"; redrawAll(); });
+</script>
+</body></html>
